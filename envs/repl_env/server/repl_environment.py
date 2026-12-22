@@ -155,6 +155,7 @@ class REPLEnvironment(Environment):
 
         # State (initialized on reset)
         self._state: Optional[REPLState] = None
+        self._final_observation: Optional[REPLObservation] = None
         self._executor: Optional[PythonExecutor] = None
         self._runtime_controller = None
         self._runtime_controller_chat_fn: Optional[Callable[..., str]] = None
@@ -350,6 +351,7 @@ class REPLEnvironment(Environment):
             self.subcall_batch_fn = self._runtime_controller.rlm_batch_fn
 
         # Initialize state
+        self._final_observation = None
         self._state = REPLState(
             episode_id=episode_id or str(uuid4()),
             step_count=0,
@@ -498,6 +500,11 @@ class REPLEnvironment(Environment):
         Returns:
             REPLObservation with execution results
         """
+        # After the episode ends nothing runs or is scored: return the final
+        # observation again until reset().
+        if self._final_observation is not None:
+            return self._final_observation.model_copy(deep=True)
+
         if self._managed_children is not None:
             self._managed_children.check_ready()
         if self._state is None or self._executor is None:
@@ -514,6 +521,7 @@ class REPLEnvironment(Environment):
                 message="Final answer submitted.",
             )
             obs.reward = self._apply_rubric(action, obs)
+            self._final_observation = obs.model_copy(deep=True)
             return obs
 
         # Check iteration limit
@@ -527,6 +535,7 @@ class REPLEnvironment(Environment):
                 message=f"Maximum iterations ({self.max_iterations}) reached.",
             )
             obs.reward = self._apply_rubric(action, obs)
+            self._final_observation = obs.model_copy(deep=True)
             return obs
 
         # Execute code
@@ -569,6 +578,8 @@ class REPLEnvironment(Environment):
             },
         )
         obs.reward = self._apply_rubric(action, obs)
+        if done:
+            self._final_observation = obs.model_copy(deep=True)
         return obs
 
     def _extract_final_answer(self, stdout: str) -> Optional[str]:
@@ -678,6 +689,7 @@ class REPLEnvironment(Environment):
             self._executor.close()
         self._executor = None
         self._state = None
+        self._final_observation = None
 
     def get_metadata(self) -> EnvironmentMetadata:
         """Get environment metadata.

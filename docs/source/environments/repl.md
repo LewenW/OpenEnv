@@ -104,6 +104,9 @@ with LocalREPLEnv() as env:
     print(result.reward)
 ```
 
+Once the episode is done, further steps before the next `reset()` return the final
+observation again (`done=True`, same reward). They run no code and are not scored.
+
 Customize `LocalREPLEnv(rubric=...)` with the match, partial-credit, custom-metric,
 or execution rubrics in [`rubrics.py`](https://github.com/openenv/OpenEnv/blob/main/envs/repl_env/rubrics.py). See the
 [rubric guide](https://openenv.github.io/OpenEnv/main/guides/rewards) for composition.

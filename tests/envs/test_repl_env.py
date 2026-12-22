@@ -288,6 +288,53 @@ class TestREPLEnvironment:
         assert obs.done
         assert "Maximum iterations" in obs.result.stdout
 
+    @pytest.mark.parametrize(
+        ("max_iterations", "action"),
+        [
+            (30, REPLAction(code="print('FINAL(wrong)')")),
+            (30, REPLAction(code="", is_final=True, final_answer="wrong")),
+            (1, REPLAction(code="x = 1")),
+        ],
+        ids=["FINAL() in stdout", "is_final", "max iterations"],
+    )
+    def test_steps_after_done_return_the_final_observation(
+        self, max_iterations, action
+    ):
+        """Once the episode ends, later steps run and score nothing until reset()."""
+        env = REPLEnvironment(
+            max_iterations=max_iterations,
+            rubric=REPLRubric(outcome=ExactMatchRubric()),
+        )
+        env.reset(expected_answer="42")
+        final = env.step(action)
+        assert final.done
+        assert final.reward < 1.0
+
+        assert env.step(REPLAction(code="print('FINAL(42)')")) == final
+        assert env.step(REPLAction(code="", is_final=True, final_answer="42")) == final
+        assert env.state.step_count == 1
+        assert env.state.final_answer != "42"
+
+    def test_reset_after_done_scores_again(self):
+        """reset() starts a new episode that is scored normally."""
+        env = REPLEnvironment(rubric=REPLRubric(outcome=ExactMatchRubric()))
+        env.reset(expected_answer="42")
+        env.step(REPLAction(code="print('FINAL(wrong)')"))
+
+        env.reset(expected_answer="42")
+        obs = env.step(REPLAction(code="print('FINAL(42)')"))
+        assert obs.reward == 1.0
+        assert env.state.step_count == 1
+
+    def test_step_after_close_raises(self):
+        """A closed environment does not replay the last episode's final observation."""
+        env = REPLEnvironment()
+        env.reset()
+        env.step(REPLAction(code="print('FINAL(1)')"))
+        env.close()
+        with pytest.raises(RuntimeError):
+            env.step(REPLAction(code="x = 1"))
+
     def test_state_property(self):
         """Test state property."""
         env = REPLEnvironment(context="test")

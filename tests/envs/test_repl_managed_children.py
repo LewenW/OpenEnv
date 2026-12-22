@@ -401,9 +401,8 @@ def test_parent_finalization_stops_children(tmp_path, final_code):
         pids = wait_ready(tmp_path)
         assert env.execute(final_code).done
         assert_reaped(pids)
-        assert not env.execute(
-            "rlm_query('answer', blocking=False)"
-        ).observation.result.success
+        with pytest.raises(RuntimeError, match="finalizing"):
+            controller.children.spawn("answer")
 
 
 @pytest.mark.parametrize(
